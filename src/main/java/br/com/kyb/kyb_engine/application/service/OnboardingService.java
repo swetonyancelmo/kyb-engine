@@ -4,6 +4,7 @@ import br.com.kyb.kyb_engine.domain.exception.CnpjNotFoundException;
 import br.com.kyb.kyb_engine.domain.exception.InvalidCnpjException;
 import br.com.kyb.kyb_engine.domain.model.CompanySnapshot;
 import br.com.kyb.kyb_engine.domain.model.OnboardingStatus;
+import br.com.kyb.kyb_engine.domain.model.RiskVerdict;
 import br.com.kyb.kyb_engine.domain.port.CnpjProviderPort;
 import br.com.kyb.kyb_engine.domain.validation.CnpjValidator;
 import br.com.kyb.kyb_engine.infrastructure.persistence.OnboardingEntity;
@@ -20,10 +21,16 @@ import java.util.List;
 public class OnboardingService {
 
     private final CnpjProviderPort cnpjProvider;
+    private final RiskEvaluationService riskEvaluationService;
     private final OnboardingRepository repository;
 
-    public OnboardingService(CnpjProviderPort cnpjProvider, OnboardingRepository repository) {
+    public OnboardingService(
+            CnpjProviderPort cnpjProvider,
+            RiskEvaluationService riskEvaluationService,
+            OnboardingRepository repository
+    ) {
         this.cnpjProvider = cnpjProvider;
+        this.riskEvaluationService = riskEvaluationService;
         this.repository = repository;
     }
 
@@ -35,13 +42,14 @@ public class OnboardingService {
         }
 
         CompanySnapshot snapshot = cnpjProvider.fetchByCnpj(cleanCnpj);
+        RiskVerdict verdict = riskEvaluationService.evaluate(snapshot);
 
         OnboardingEntity entity = new OnboardingEntity(
                 cleanCnpj,
                 snapshot.legalName(),
-                OnboardingStatus.PENDING,
-                0,
-                List.of("Dados coletados; aguardando motor de avaliação de risco"),
+                verdict.status(),
+                verdict.totalScore(),
+                verdict.reasons(),
                 request.callbackUrl(),
                 snapshot
         );
